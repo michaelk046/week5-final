@@ -1,20 +1,19 @@
+# database.py
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
-from dotenv import load_dotenv
-import os
+from config import settings
+import models  # ← THIS IS THE KEY LINE YOU WERE MISSING
 
-load_dotenv()
-
-# This reads the DATABASE_URL from Render (or .env locally)
-DATABASE_URL = os.getenv("DATABASE_URL", "postgresql://postgres:password@localhost:5432/week4db")
-
-# Render gives "postgres://", SQLAlchemy wants "postgresql://"
+# Fix postgres:// → postgresql:// for Render
+DATABASE_URL = settings.DATABASE_URL
 if DATABASE_URL.startswith("postgres://"):
     DATABASE_URL = DATABASE_URL.replace("postgres://", "postgresql://", 1)
 
 engine = create_engine(DATABASE_URL)
-
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
+
+# ← THIS LINE CREATES THE TABLES AUTOMATICALLY
+models.Base.metadata.create_all(bind=engine)
 
 def get_db():
     db = SessionLocal()

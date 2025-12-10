@@ -1,19 +1,41 @@
+from dotenv import load_dotenv
+load_dotenv()
+
 import crud
 import models
 import schemas
 import auth
 from fastapi import FastAPI, Depends, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy.orm import Session
-from database import engine, get_db
+from database import get_db
+from config import settings
 
-# Create tables on startup
-# models.Base.metadata.create_all(bind=engine)
+# Rate limiting
+from slowapi import Limiter, _rate_limit_exceeded_handler # pyright: ignore[reportMissingImports]
+from slowapi.util import get_remote_address # pyright: ignore[reportMissingImports]
+from slowapi.errors import RateLimitExceeded # pyright: ignore[reportMissingImports]
 
-app = FastAPI(title="Week 3 Final Project")
+app = FastAPI(title="Week 5 – Production Ready")
+
+# Rate limiting setup
+limiter = Limiter(key_func=get_remote_address)
+app.state.limiter = limiter
+app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
+
+# CORS
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],  # Change to your domain in real prod
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 
 # ------------------- AUTH -------------------
 @app.post("/register", response_model=schemas.UserOut)
+@limiter.limit("5/minute")
 def register(user: schemas.UserCreate, db: Session = Depends(get_db)):
     existing = crud.get_user_by_username(db, user.username)
     if existing:
@@ -21,6 +43,7 @@ def register(user: schemas.UserCreate, db: Session = Depends(get_db)):
     return crud.create_user(db, user)
 
 @app.post("/login")
+@limiter.limit("10/minute")
 def login(form: OAuth2PasswordRequestForm = Depends(), db: Session = Depends(get_db)):
     user = crud.get_user_by_username(db, form.username)
     if not user or not auth.verify_password(form.password, user.hashed_password):
@@ -50,4 +73,10 @@ def my_posts(
 
 @app.get("/")
 def home():
-    return {"message": "Week 3 Final Project → /docs for Swagger UI"}
+    return {"message": "Week 5 Complete → /docs"}
+
+# Test rate limiting
+@app.get("/rate-test")
+@limiter.limit("3/minute")
+async def rate_test():
+    return {"message": "Rate limited to 3/minute"}
